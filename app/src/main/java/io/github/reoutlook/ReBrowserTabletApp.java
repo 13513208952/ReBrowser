@@ -27,7 +27,10 @@ enum ReBrowserTabletApp {
     }
 
     boolean launcherPreferred(Context context) {
-        return preferences(context).getBoolean(key, false);
+        SharedPreferences values = preferences(context);
+        if (values.contains(key)) return values.getBoolean(key, false);
+        // Fresh installs start with the RainClass entry visible, tablets only.
+        return defaultVisible(this, eligible(context));
     }
 
     void setLauncherPreferred(Context context, boolean visible) {
@@ -51,6 +54,10 @@ enum ReBrowserTabletApp {
             ComponentName base = task.getTaskInfo().baseActivity;
             if (component.equals(base) || alias.equals(base)) task.finishAndRemoveTask();
         }
+    }
+
+    static boolean defaultVisible(ReBrowserTabletApp app, boolean tablet) {
+        return app == RAINCLASS && tablet;
     }
 
     static void deviceTypeChanged(Context context) {

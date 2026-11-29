@@ -107,15 +107,17 @@ public final class ReBrowserApplicationsTest {
             assertEquals(ReBrowserSettingsActivity.class.getName(),shadowOf(c.get()).getNextStartedActivity().getComponent().getClassName());
         }
     }
-    @Test public void migrationPreservesLegacyDefaultAndExplicitOwnerChoices() {
+    @Test public void migrationLeavesEntranceStateAlone() {
         PackageManager pm=context.getPackageManager();
         ComponentName alias=new ComponentName(context.getPackageName(),context.getPackageName()+".ReOutlookLauncher");
         for(int state:new int[]{PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.COMPONENT_ENABLED_STATE_DISABLED}) {
             context.getSharedPreferences("rebrowser_applications_v1",Context.MODE_PRIVATE).edit().clear().commit();
             pm.setComponentEnabledSetting(alias,state,PackageManager.DONT_KILL_APP);
+            boolean before=new ReOutlookLauncherVisibility(context).visible();
+            new ReOutlookLauncherVisibility(context).migrateInstallation(true);
+            assertEquals("migration must not enable mail",state,pm.getComponentEnabledSetting(alias));
+            assertEquals(before,new ReOutlookLauncherVisibility(context).visible());
             ReOutlookLauncherVisibility controller=new ReOutlookLauncherVisibility(context);
-            controller.migrateInstallation(true);
-            assertEquals(state!=PackageManager.COMPONENT_ENABLED_STATE_DISABLED,controller.visible());
             controller.setVisible(false);controller.migrateInstallation(true);assertFalse(controller.visible());
         }
     }

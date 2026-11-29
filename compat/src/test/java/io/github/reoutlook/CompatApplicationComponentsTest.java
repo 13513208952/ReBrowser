@@ -44,6 +44,23 @@ public final class CompatApplicationComponentsTest {
                 .getActivityInfo(alias, PackageManager.GET_DISABLED_COMPONENTS).targetActivity);
     }
 
+    @Test public void aliasesStartHiddenByDefault() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ComponentName rain = new ComponentName(context,
+                "io.github.reoutlook.ReBrowserRainClassLauncher");
+        ComponentName mail = new ComponentName(context,
+                "io.github.reoutlook.ReOutlookLauncher");
+        int disabled = PackageManager.GET_DISABLED_COMPONENTS;
+        assertFalse(context.getPackageManager().getActivityInfo(rain, disabled).enabled);
+        assertFalse(context.getPackageManager().getActivityInfo(mail, disabled).enabled);
+    }
+
+    @Test public void tabletDefaultsEnableRainClassOnly() {
+        assertTrue(ReBrowserTabletApp.defaultVisible(ReBrowserTabletApp.RAINCLASS, true));
+        assertFalse(ReBrowserTabletApp.defaultVisible(ReBrowserTabletApp.RAINCLASS, false));
+        assertFalse(ReBrowserTabletApp.defaultVisible(ReBrowserTabletApp.CHATGPT, true));
+    }
+
     @Test public void subapplicationSettingsIntentResolvesInsideCompat() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         Intent intent = ReBrowserApplications.applicationSettingsIntent(context,

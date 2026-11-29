@@ -41,6 +41,13 @@
         <receiver
             android:name=".ReBrowserMusicControlReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".ReBrowserUpgradeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".ReBrowserMusicActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
@@ -107,7 +114,7 @@
         </activity>
         <activity-alias
             android:name=".ReBrowserRainClassLauncher"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@drawable/ic_official_rainclass"
             android:label="雨课堂 Web"
@@ -138,7 +145,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity-alias
             android:name=".ReOutlookLauncher"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@drawable/ic_official_outlook"
             android:label="@string/reoutlook_name"

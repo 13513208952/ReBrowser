@@ -789,7 +789,7 @@ final class ReBrowserDownloads {
         requireCustomDownloadActive(record);
     }
 
-    private static String safeFileName(String url, String disposition, String mimeType) {
+    static String safeFileName(String url, String disposition, String mimeType) {
         String guessed;
         try {
             String lower = url == null ? "" : url.toLowerCase(Locale.ROOT);
@@ -824,7 +824,7 @@ final class ReBrowserDownloads {
         return ".bin";
     }
 
-    private static String normalizeMime(String value) {
+    static String normalizeMime(String value) {
         if (value == null) return "application/octet-stream";
         String clean = value.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
         return clean.isBlank() || clean.length() > 200 ? "application/octet-stream" : clean;

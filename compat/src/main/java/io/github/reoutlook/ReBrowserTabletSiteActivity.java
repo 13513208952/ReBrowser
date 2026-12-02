@@ -1,6 +1,7 @@
 package io.github.reoutlook;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
@@ -12,6 +13,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
@@ -31,7 +33,9 @@ import org.mozilla.geckoview.GeckoSessionSettings;
 import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebExtension;
 import org.mozilla.geckoview.WebExtensionController;
+import org.mozilla.geckoview.WebResponse;
 
+import java.io.IOException;
 import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -48,6 +52,7 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
     private static final String[] CAPTURE_ORIGINS = {CAPTURE_ORIGIN};
     private static final String[] NO_PERMISSIONS = {};
     private static final int FILE_REQUEST = 6101;
+    private static final int MAX_CHATGPT_BACKGROUND_TABS = 3;
 
     public static final class ChatGpt extends ReBrowserTabletSiteActivity {
         @Override ReBrowserTabletApp app() { return ReBrowserTabletApp.CHATGPT; }
@@ -58,9 +63,11 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
     }
 
     private final ArrayDeque<GeckoSession> pages = new ArrayDeque<>();
+    private final ArrayDeque<GeckoSession> chatGptTabs = new ArrayDeque<>();
     private final Set<GeckoSession> backHistory = new HashSet<>();
     private GeckoRuntime runtime;
     private GeckoView view;
+    private FrameLayout root;
     private GeckoSession mainPage;
     private ReBrowserGeckoFileChooser chooser;
     private WebExtension extension;
@@ -87,8 +94,9 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
         chooser = new ReBrowserGeckoFileChooser(this, FILE_REQUEST);
         SystemBackDispatcher.register(this, this::back);
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
+        root = new FrameLayout(this);
+        if (rain()) root.setBackgroundColor(Color.WHITE);
+        else getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         WindowStyling.apply(this, root);
         view = new GeckoView(this);
         root.addView(view, new FrameLayout.LayoutParams(
@@ -100,8 +108,8 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
         } else {
             addChatGptRefresh(root);
         }
-        setContentView(root);
         if (!rain()) applyChatGptTheme();
+        setContentView(root);
 
         mainPage = newPage();
         mainPage.open(runtime);
@@ -205,6 +213,7 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
 
 
     private void reloadPage() {
+        clearChatGptTabs();
         GeckoSession page = pages.peek();
         if (page != null) page.reload();
     }
@@ -232,7 +241,8 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
 
     private void applyChatGptTheme() {
         if (rain() || runtime == null) return;
-        boolean dark = darkHours();
+        boolean dark = darkHours(LocalTime.now());
+        paintChatGptInsets(getWindow(), root, dark);
         runtime.getSettings().setPreferredColorScheme(dark
                 ? GeckoRuntimeSettings.COLOR_SCHEME_DARK : GeckoRuntimeSettings.COLOR_SCHEME_LIGHT);
         if (chatGptRefresh != null) {
@@ -240,8 +250,12 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
         }
     }
 
-    private static boolean darkHours() {
-        LocalTime now = LocalTime.now();
+    static void paintChatGptInsets(Window window, View root, boolean dark) {
+        root.setBackgroundColor(dark ? 0xFF212121 : Color.WHITE);
+        WindowStyling.setLightSystemBars(window, !dark);
+    }
+
+    static boolean darkHours(LocalTime now) {
         return now.isBefore(LocalTime.of(6, 30)) || !now.isBefore(LocalTime.of(18, 0));
     }
 
@@ -328,13 +342,27 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
                 .suspendMediaWhenInactive(true).build());
         page.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession session, LoadRequest request) {
-                boolean allowed = "about:blank".equals(request.uri) || allowedSite(rain(), request.uri);
-                return GeckoResult.fromValue(allowed ? AllowOrDeny.ALLOW : AllowOrDeny.DENY);
+                if (rain()) return navigation("about:blank".equals(request.uri)
+                        || allowedSite(true, request.uri));
+                if (chatGptTabs.contains(session)) return navigation(chatGptBackgroundUrl(request.uri));
+                if (session != mainPage) return navigation(false);
+                if (request.target == TARGET_WINDOW_NEW) return navigation(chatGptBackgroundUrl(request.uri));
+                if (allowedSite(false, request.uri)) return navigation(true);
+                if (resumed && (request.hasUserGesture || request.isRedirect)
+                        && allowedSite(false, request.triggerUri)
+                        && chatGptBackgroundUrl(request.uri) && !"about:blank".equals(request.uri)) {
+                    GeckoSession hidden = newChatGptTab();
+                    hidden.open(runtime);
+                    hidden.load(new GeckoSession.Loader().uri(request.uri).referrer(session));
+                }
+                return navigation(false);
             }
 
             @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession session, String uri) {
-                if (!resumed || isFinishing() || pages.peek() != session || pages.size() >= 4
-                        || (!allowedSite(rain(), uri) && !"about:blank".equals(uri))) return null;
+                if (!resumed || isFinishing() || pages.peek() != session) return null;
+                // Gecko opens ChatGPT popups; only the main session ever owns its GeckoView.
+                if (!rain()) return chatGptBackgroundUrl(uri) ? GeckoResult.fromValue(newChatGptTab()) : null;
+                if (pages.size() >= 4 || (!allowedSite(true, uri) && !"about:blank".equals(uri))) return null;
                 GeckoSession popup = newPage();
                 if (extension != null) bindRainPage(popup);
                 view.post(() -> attachNewPage(popup));
@@ -342,6 +370,7 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
             }
 
             @Override public void onCanGoBack(GeckoSession session, boolean value) {
+                if (!rain() && session != mainPage) return;
                 if (value) backHistory.add(session);
                 else backHistory.remove(session);
             }
@@ -354,7 +383,17 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
         });
         page.setContentDelegate(new GeckoSession.ContentDelegate() {
             @Override public void onCloseRequest(GeckoSession session) {
-                if (pages.peek() == session && pages.size() > 1) pop();
+                if (!rain()) {
+                    if (chatGptTabs.remove(session)) session.close();
+                } else if (pages.peek() == session && pages.size() > 1) pop();
+            }
+
+            @Override public void onExternalResponse(GeckoSession session, WebResponse response) {
+                if (!rain() && (session == mainPage || chatGptTabs.contains(session))) {
+                    saveChatGptDownload(response);
+                } else if (response.body != null) {
+                    try { response.body.close(); } catch (IOException ignored) {}
+                }
             }
 
             @Override public void onFullScreen(GeckoSession session, boolean enabled) {
@@ -379,10 +418,37 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
         return page;
     }
 
+    private static GeckoResult<AllowOrDeny> navigation(boolean allowed) {
+        return GeckoResult.fromValue(allowed ? AllowOrDeny.ALLOW : AllowOrDeny.DENY);
+    }
+
+    private GeckoSession newChatGptTab() {
+        if (chatGptTabs.size() == MAX_CHATGPT_BACKGROUND_TABS) chatGptTabs.removeFirst().close();
+        GeckoSession page = newPage();
+        chatGptTabs.addLast(page);
+        return page;
+    }
+
+    private void clearChatGptTabs() {
+        while (!chatGptTabs.isEmpty()) chatGptTabs.removeFirst().close();
+    }
+
+    private static boolean chatGptBackgroundUrl(String uri) {
+        return "about:blank".equals(uri) || uri.startsWith("data:")
+                || (uri.startsWith("blob:") ? allowedSite(false, uri.substring(5)) : httpsUrl(uri) != null);
+    }
+
+    private void saveChatGptDownload(WebResponse response) {
+        Context application = getApplicationContext();
+        ReBrowserChatGptDownloads.saveAsync(application, response, saved -> runOnUiThread(() -> {
+            if (!isDestroyed()) Toast.makeText(this, saved ? "已保存到下载目录" : "下载失败",
+                    Toast.LENGTH_SHORT).show();
+        }));
+    }
+
     private static boolean allowedSite(boolean rain, String value) {
-        if (ReBrowserExternalNavigation.httpUrl(value) == null) return false;
-        Uri url = Uri.parse(value);
-        if (!"https".equalsIgnoreCase(url.getScheme()) || (url.getPort() != -1 && url.getPort() != 443)) return false;
+        Uri url = httpsUrl(value);
+        if (url == null) return false;
         String host = url.getHost().toLowerCase(Locale.ROOT);
         if (rain) return host.equals("yuketang.cn") || host.endsWith(".yuketang.cn")
                 || host.equals("examination.xuetangx.com") || host.equals("open.weixin.qq.com");
@@ -391,6 +457,13 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
                 || host.equals("accounts.google.com") || host.equals("login.microsoftonline.com")
                 || host.equals("login.live.com")
                 || host.equals("appleid.apple.com");
+    }
+
+    private static Uri httpsUrl(String value) {
+        if (ReBrowserExternalNavigation.httpUrl(value) == null) return null;
+        Uri url = Uri.parse(value);
+        return "https".equalsIgnoreCase(url.getScheme()) && (url.getPort() == -1 || url.getPort() == 443)
+                ? url : null;
     }
 
     private static boolean rainPluginPage(String value) {
@@ -423,8 +496,8 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
                     ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                     : View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            if (!enabled) WindowStyling.setLightSystemBars(getWindow(), rain() || !darkHours(LocalTime.now()));
         }
     }
 
@@ -481,12 +554,18 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
 
     @Override public final void onBackPressed() { back(); }
 
+    @Override protected final void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        clearChatGptTabs();
+    }
+
     @Override protected final void onResume() {
         super.onResume();
         if (!available()) { finish(); return; }
         resumed = true;
         setActive(pages.peek(), true);
         if (!rain()) {
+            clearChatGptTabs();
             applyChatGptTheme();
             view.removeCallbacks(themeTick);
             view.postDelayed(themeTick, 60_000);
@@ -520,6 +599,7 @@ public abstract class ReBrowserTabletSiteActivity extends Activity {
         if (extension != null) extension.setMessageDelegate(null, RAIN_NATIVE_APP);
         displayPorts.clear();
         if (chooser != null) chooser.close();
+        clearChatGptTabs();
         if (view != null && view.getSession() != null) view.releaseSession();
         while (!pages.isEmpty()) pages.pop().close();
         super.onDestroy();

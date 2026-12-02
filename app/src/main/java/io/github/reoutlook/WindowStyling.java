@@ -62,15 +62,16 @@ public final class WindowStyling {
     }
 
     static void setLightSystemBars(Window window, boolean light) {
+        // PhoneWindow's controller requires a decor view, even before setContentView().
+        View decor = window.getDecorView();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowInsetsController controller = window.getInsetsController();
+            WindowInsetsController controller = decor.getWindowInsetsController();
             if (controller != null) {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 controller.setSystemBarsAppearance(light ? mask : 0, mask);
             }
         } else {
-            View decor = window.getDecorView();
             int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             int flags = decor.getSystemUiVisibility();
             decor.setSystemUiVisibility(light ? flags | mask : flags & ~mask);

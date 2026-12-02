@@ -9,6 +9,7 @@ import android.app.Application;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -16,6 +17,7 @@ import android.net.Uri;
 import android.os.Environment;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.view.Window;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -125,18 +127,26 @@ public final class ReBrowserChatGptTest {
     }
 
     @Test public void scheduledColorsPaintInsetsAndSwitchBothSystemBarIconContrasts() {
-        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        Activity activity = Robolectric.buildActivity(Activity.class).create().get();
+        // Robolectric prepares the original activity decor eagerly; exercise a fresh PhoneWindow.
+        Window window = ReflectionHelpers.callConstructor(activity.getWindow().getClass(),
+                from(Context.class, activity));
+        ReflectionHelpers.setField(activity, "mWindow", window);
+        assertNull(window.peekDecorView());
         FrameLayout root = new FrameLayout(activity);
-        activity.setContentView(root);
         WindowStyling.apply(activity, root);
+        // Both tablet apps style a cold window before installing their content.
+        ReBrowserTabletSiteActivity.paintChatGptInsets(window, root, true);
+        window.setContentView(root);
         int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                 | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        assertEquals(0, window.getInsetsController().getSystemBarsAppearance() & lightBars);
         for (int hour : new int[] {6, 18}) {
             boolean dark = ReBrowserTabletSiteActivity.darkHours(LocalTime.of(hour, hour == 6 ? 30 : 0));
-            ReBrowserTabletSiteActivity.paintChatGptInsets(activity.getWindow(), root, dark);
+            ReBrowserTabletSiteActivity.paintChatGptInsets(window, root, dark);
             assertEquals(hour == 18 ? 0xFF212121 : Color.WHITE,
                     ((ColorDrawable) root.getBackground()).getColor());
-            assertEquals(hour == 18 ? 0 : lightBars, activity.getWindow().getInsetsController()
+            assertEquals(hour == 18 ? 0 : lightBars, window.getInsetsController()
                     .getSystemBarsAppearance() & lightBars);
         }
         assertTrue(ReBrowserTabletSiteActivity.darkHours(LocalTime.of(6, 29)));

@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.library'
+}
+android { namespace = 'io.rebrowser.runtime' }
+dependencies {
+    api project(':gecko')
+    api project(':reui')
+}

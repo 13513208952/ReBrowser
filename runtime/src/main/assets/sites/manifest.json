@@ -1,0 +1,40 @@
+{
+  "manifest_version": 2,
+  "name": "ReBrowser · 站点布局",
+  "version": "2.8",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "sites@rebrowser.local"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.163.com/*",
+        "https://y.music.163.com/*"
+      ],
+      "js": ["channel.js", "music.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://outlook.live.com/*", "https://outlook.office.com/*"],
+      "js": ["channel.js", "mail.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "js": ["channel.js", "chat.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://*.yuketang.cn/*"],
+      "js": ["channel.js", "rain.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

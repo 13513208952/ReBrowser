@@ -1,0 +1,3 @@
+plugins { id 'com.android.library' }
+android { namespace='io.rebrowser.engine' }
+dependencies { api project(':domain') }

@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export REBROWSER_HOME="${REBROWSER_HOME:-/home/zhao/temp/re_outlook/rebrowser-next}"
+export GRADLE_USER_HOME="$REBROWSER_HOME/gradle" ANDROID_USER_HOME="$REBROWSER_HOME/android" TMPDIR="$REBROWSER_HOME/tmp"
+export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
+if [[ -z ${JAVA_HOME:-} && -x "$HOME/.local/opt/android-studio/jbr/bin/java" ]]; then
+    export JAVA_HOME="$HOME/.local/opt/android-studio/jbr"
+fi
+mkdir -p "$TMPDIR"
+if [[ -d $REBROWSER_HOME/sdk/platforms/android-37.2 ]]; then export ANDROID_HOME="$REBROWSER_HOME/sdk" ANDROID_SDK_ROOT="$REBROWSER_HOME/sdk"; fi
+gradle="$REBROWSER_HOME/gradle-9.4.1/bin/gradle"
+[[ -x $gradle ]] || gradle=gradle
+exec "$gradle" --project-cache-dir "$REBROWSER_HOME/project-cache" -Pkotlin.project.persistent.dir="$REBROWSER_HOME/kotlin" --console=plain "$@"

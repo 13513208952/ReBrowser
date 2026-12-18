@@ -1,0 +1,11 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+android { namespace = 'io.rebrowser.music' }
+dependencies {
+    implementation project(':runtime')
+    testImplementation 'junit:junit:4.13.2'
+    // Already packaged by GeckoView. Use the same player for files and streams.
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+}

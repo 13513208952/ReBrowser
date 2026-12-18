@@ -1,0 +1,26 @@
+plugins {
+    id 'com.android.application' version '9.2.1' apply false
+    id 'com.android.library' version '9.2.1' apply false
+    id 'org.jetbrains.kotlin.android' version '2.4.21' apply false
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21' apply false
+}
+def base = System.getenv('REBROWSER_HOME') ?: '/home/zhao/temp/re_outlook/rebrowser-next'
+layout.buildDirectory.set(file(base + '/build/root'))
+subprojects {
+    layout.buildDirectory.set(file(base + '/build/' + project.name))
+    pluginManager.withPlugin('org.jetbrains.kotlin.plugin.compose') {
+        android.buildFeatures.compose = true
+    }
+    ['com.android.application','com.android.library'].each { pluginId ->
+        pluginManager.withPlugin(pluginId) {
+            android {
+                compileSdk { version = release(37) { minorApiLevel = 2 } }
+                defaultConfig { minSdk = 29 }
+                compileOptions {
+                    sourceCompatibility = JavaVersion.VERSION_17
+                    targetCompatibility = JavaVersion.VERSION_17
+                }
+            }
+        }
+    }
+}

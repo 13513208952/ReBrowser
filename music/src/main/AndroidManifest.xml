@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <application>
+        <service android:name="io.rebrowser.PlayerService" android:foregroundServiceType="mediaPlayback" android:exported="false"/>
+        <activity android:name="io.rebrowser.MusicLogin" android:label="网易云音乐登录" android:exported="false"
+            android:configChanges="screenSize|orientation|smallestScreenSize|keyboardHidden|screenLayout|uiMode" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="io.rebrowser.Music" android:label="ReMusic" android:icon="@drawable/i_music_2" android:exported="false"
+            android:launchMode="singleTask" android:taskAffinity="${applicationId}.music"
+            android:configChanges="screenSize|orientation|smallestScreenSize|keyboardHidden|screenLayout|uiMode" android:windowSoftInputMode="adjustResize"/>
+        <activity-alias android:name="io.rebrowser.MusicLauncher" android:targetActivity="io.rebrowser.Music" android:icon="@drawable/ic_official_music" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.bilibilitakemeback"/></queries>
+    <application>
+        <activity android:name="io.rebrowser.Video" android:label="BiliClient" android:icon="@drawable/i_play" android:exported="false"
+            android:launchMode="singleTask" android:taskAffinity="${applicationId}.video"
+            android:configChanges="screenSize|orientation|smallestScreenSize|keyboardHidden|screenLayout|uiMode" android:windowSoftInputMode="adjustResize"/>
+    </application>
+</manifest>

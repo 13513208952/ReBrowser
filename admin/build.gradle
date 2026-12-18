@@ -1,0 +1,19 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+def home = System.getenv('REBROWSER_HOME') ?: '/home/zhao/temp/re_outlook/rebrowser-next'
+def devices = new File(home, 'admin-devices.txt')
+def bindings = devices.isFile() ? devices.readLines('UTF-8').findAll { it } : []
+if (!bindings.every { it ==~ /[a-zA-Z0-9_-]{43}/ }) throw new GradleException('Invalid ReBrowser device binding')
+android {
+    namespace = 'io.rebrowser.admin'
+    buildFeatures { buildConfig = true }
+    defaultConfig { buildConfigField 'String', 'ADMIN_DEVICES', '""' }
+    buildTypes {
+        debug { buildConfigField 'String', 'ADMIN_DEVICES', '"' + bindings.unique().join(',') + '"' }
+    }
+}
+dependencies {
+    implementation project(':runtime')
+}

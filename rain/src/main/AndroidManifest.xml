@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="io.rebrowser.Rain" android:label="雨课堂 Web" android:icon="@drawable/ic_official_rainclass" android:exported="false"
+            android:launchMode="singleTask" android:taskAffinity="${applicationId}.rain"
+            android:configChanges="screenSize|orientation|smallestScreenSize|keyboardHidden|screenLayout|uiMode" android:windowSoftInputMode="adjustResize"/>
+        <activity-alias android:name="io.rebrowser.RainLauncher" android:targetActivity="io.rebrowser.Rain" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

@@ -1,0 +1,26 @@
+pluginManagement {
+    repositories {
+        google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]testing.*' } }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        def cache = System.getenv('REBROWSER_HOME')
+        if (cache) maven { url = file(cache + '/maven'); content { includeGroup 'org.mozilla.geckoview' } }
+        maven { url = 'https://maven.mozilla.org/maven2/'; content { includeGroup 'org.mozilla.geckoview' } }
+        google {
+            content {
+                includeGroupByRegex 'androidx.*'
+                includeGroupByRegex 'com[.]android.*'
+                includeGroupByRegex 'com[.]google[.]android.*'
+            }
+        }
+        mavenCentral()
+    }
+}
+rootProject.name='ReBrowser'
+include ':app', ':domain', ':engine', ':gecko', ':reui', ':runtime', ':browser', ':admin'
+include ':mail', ':chat', ':music', ':rain', ':video'

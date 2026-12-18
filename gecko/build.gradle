@@ -1,0 +1,6 @@
+plugins { id 'com.android.library' }
+android { namespace='io.rebrowser.gecko' }
+dependencies {
+    api project(':engine')
+    implementation 'org.mozilla.geckoview:geckoview:162.0.20261204170453'
+}

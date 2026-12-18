@@ -23,7 +23,7 @@ private fun clock(ms: Long) = "${ms / 60000}:${(ms / 1000 % 60).toString().padSt
 
 @Composable private fun Words(host: PlayerService, modifier: Modifier) {
     val verses = host.verses
-    val song = host.library.song
+    val song = host.library.song ?: return
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         if (verses.isEmpty()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -62,7 +62,7 @@ private fun clock(ms: Long) = "${ms / 60000}:${(ms / 1000 % 60).toString().padSt
 }
 
 @Composable internal fun NowPlaying(host: PlayerService, close: () -> Unit, menu: () -> Unit, queue: () -> Unit) {
-    val song = host.library.song
+    val song = host.library.song ?: return
     var words by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xff20192d))) {

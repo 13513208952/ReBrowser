@@ -19,7 +19,7 @@ internal data class Song(val id: String, val title: String, val artist: String, 
     fun json() = JSONArray(listOf(id, title, artist, duration, art, document, album)).toString()
 }
 
-internal val sessions = listOf("夜航", "冰层之下", "金色余晖", "回声落下", "星尘", "两重天光").mapIndexed { i, title ->
+internal val sessions = if (!io.rebrowser.music.BuildConfig.DEBUG) emptyList() else listOf("夜航", "冰层之下", "金色余晖", "回声落下", "星尘", "两重天光").mapIndexed { i, title ->
     Song("s:$i", title, listOf("Nocturne", "Glacier", "Afterglow", "Echoes", "Dust", "Twilight")[i],
         48000, listOf("arc", "ice", "classic", "petal", "dust", "orb")[i])
 }
@@ -73,10 +73,10 @@ internal class MusicLibrary(context: Context, private val failure: () -> Unit) :
     val songs = mutableStateMapOf<String, Song>().apply { sessions.forEach { put(it.id, it) } }
     val shelves = mutableStateMapOf<String, Shelf>()
     var queue by mutableStateOf(sessions.map { it.id }); private set
-    var current by mutableStateOf(queue.first()); private set
+    var current by mutableStateOf(queue.firstOrNull().orEmpty()); private set
     var repeatOne by mutableStateOf(false); private set
     var ready by mutableStateOf(false); private set
-    val song get() = songs.getValue(current)
+    val song get() = songs[current]
     fun ids(key: String) = shelves[key]?.ids.orEmpty()
     fun tracks(key: String) = ids(key).mapNotNull(songs::get)
     override fun onCreate(db: SQLiteDatabase) {
@@ -92,13 +92,15 @@ internal class MusicLibrary(context: Context, private val failure: () -> Unit) :
             readableDatabase.rawQuery("SELECT key,value FROM library", null).use { c ->
                 while (c.moveToNext()) {
                     val key = c.getString(0)
+                    if (sessions.isEmpty() && (key == "sessions" || key.startsWith("track/s:"))) continue
                     val a = JSONArray(c.getString(1))
                     when {
                         key == "position" -> cursor = a
                         key.startsWith("track/") -> tracks[a.getString(0)] = Song(a.getString(0), a.getString(1), a.getString(2), a.getLong(3), a.getString(4), a.getString(5), a.optString(6))
                         else -> {
                             val ids = a.getJSONArray(1)
-                            lists[key] = Shelf(a.getString(0), List(ids.length(), ids::getString), a.getString(2),
+                            val restored = List(ids.length(), ids::getString)
+                            lists[key] = Shelf(a.getString(0), if (sessions.isEmpty()) restored.filterNot { it.startsWith("s:") } else restored, a.getString(2),
                                 a.optBoolean(3, !key.startsWith("cloud:") || ids.length() > 0))
                         }
                     }
@@ -109,7 +111,7 @@ internal class MusicLibrary(context: Context, private val failure: () -> Unit) :
         shelves.putAll(lists)
         queue = ids("queue").filter(songs::containsKey).ifEmpty { queue }
         val saved = cursor
-        current = saved?.getString(0)?.takeIf(queue::contains) ?: queue.first()
+        current = saved?.getString(0)?.takeIf(queue::contains) ?: queue.firstOrNull().orEmpty()
         repeatOne = saved?.optBoolean(2) == true
         ready = true
         return if (saved != null && current == saved.getString(0)) saved.getLong(1) else 0

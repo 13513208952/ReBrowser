@@ -18,7 +18,6 @@ internal class MusicSession(private val host: PlayerService) : MediaSession.Call
         setSessionActivity(open)
         setCallback(this@MusicSession)
     }
-    private var foreground = false
     private var displayed: Song? = null
     private var length = -1L
     init { manager.createNotificationChannel(NotificationChannel(channel, "ReMusic 播放", NotificationManager.IMPORTANCE_LOW)) }
@@ -35,7 +34,7 @@ internal class MusicSession(private val host: PlayerService) : MediaSession.Call
             PendingIntent.getService(host, 0, intent, PendingIntent.FLAG_IMMUTABLE)).build()
     }
     fun publish() {
-        val s = host.library.song
+        val s = host.library.song ?: return
         if (displayed != s || length != host.duration) {
             displayed = s
             length = host.duration
@@ -53,13 +52,11 @@ internal class MusicSession(private val host: PlayerService) : MediaSession.Call
             .addAction(action("previous", "上一首", android.R.drawable.ic_media_previous))
             .addAction(if (host.requested) action("pause", "暂停", I.i_pause) else action("play", "播放", I.i_play))
             .addAction(action("next", "下一首", android.R.drawable.ic_media_next)).addAction(action("stop", "停止", I.i_x)).build()
-        if (!foreground) {
-            host.startForeground(1731, notification)
-            foreground = true
-        } else manager.notify(1731, notification)
+        // Reuse the foreground service's media notification for every playback state.
+        host.startForeground(1731, notification)
     }
     fun close() {
         session.release()
-        if (foreground) host.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        host.stopForeground(Service.STOP_FOREGROUND_REMOVE)
     }
 }

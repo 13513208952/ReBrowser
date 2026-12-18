@@ -94,7 +94,7 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
     var tab by remember { mutableStateOf(Mark.Discover) }
     var detail by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(db.song) }
+    var choice by remember { mutableStateOf<Song?>(null) }
     var full by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var downloads by remember { mutableStateOf(false) }
@@ -109,10 +109,10 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
     var query by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf("") }
     val audio = rememberLauncherForActivityResult(OpenMultipleDocuments()) { catalog.importAudio(it) }
-    val lrc = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) catalog.importLyrics(selected, uri) }
+    val lrc = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) choice?.let { catalog.importLyrics(it, uri) } }
     fun importAudio() = audio.launch(arrayOf("audio/*", "application/octet-stream", "application/x-ncm", "application/ncm"))
     fun change(mark: Mark) { tab = mark; detail = "" }
-    fun more(song: Song) { selected = song; sheet = "歌曲选项" }
+    fun more(song: Song) { choice = song; sheet = "歌曲选项" }
     fun add(ids: List<String>) { adding = ids; sheet = picker }
     fun added() { sheet = ""; batch.clear(); adding = emptyList() }
     if (creating) NewPlaylist({ creating = false }) { name ->
@@ -120,7 +120,7 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
         added()
     }
     if (deleting) MusicConfirm("删除歌单？", "不会删除原始音乐文件。", { deleting = false }) { db.delete(detail); detail = "" }
-    if (removing) MusicConfirm("删除下载？", "只移除本机下载和随附文件。", { removing = false }) { catalog.remove(listOf(selected)) }
+    if (removing) MusicConfirm("删除下载？", "只移除本机下载和随附文件。", { removing = false }) { catalog.remove(listOfNotNull(choice)) }
     fun back() { when {
         sheet.isNotEmpty() -> sheet = ""
         batch.active -> batch.clear()
@@ -154,8 +154,8 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
     val mine = db.shelves.filterKeys { it.startsWith("mine:") }.toList().sortedBy { it.second.name }
     val lists = linkedMapOf("saved" to Shelf("已下载", catalog.downloaded.toList()),
         "history" to Shelf("最近播放", db.ids("history")), "local" to Shelf("本地音乐", db.ids("local")),
-        "likes" to Shelf("我喜欢", db.ids("likes")),
-        "sessions" to (db.shelves["sessions"] ?: Shelf("ReMusic Sessions", sessions.map { it.id })))
+        "likes" to Shelf("我喜欢", db.ids("likes")))
+    if (sessions.isNotEmpty()) lists["sessions"] = db.shelves["sessions"] ?: Shelf("ReMusic Sessions", sessions.map { it.id })
     lists.putAll(mine)
     lists.putAll(db.shelves.filterKeys { it.startsWith("cloud:") }.toList().sortedBy { it.second.name })
     val searching = detail == search
@@ -174,7 +174,7 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
     val keys = if (!batch.active) emptyList() else if (root) lists.keys.toList() else tracks.map { it.id }
     fun choose(song: Song) { host.choose(song.id, tracks.map { it.id }) }
     fun submit() { submitted = query; catalog.search(query) }
-    if (full) NowPlaying(host, { full = false }, { more(db.song) }, { sheet = queue })
+    if (full) NowPlaying(host, { full = false }, { db.song?.let(::more) }, { sheet = queue })
     else ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = drawer.isOpen,
         scrimColor = if (orb) Color(0x35100b21) else DrawerDefaults.scrimColor,
         drawerContent = {
@@ -214,7 +214,16 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
                                     trailingIcon = { TextButton(::submit, enabled = query.isNotBlank() && host.onlineAllowed) { Text("搜网易云") } })
                                 Caption(if (query != submitted || submitted.isBlank()) "输入即搜本地曲库，在线搜索需登录" else catalog.status.ifEmpty { "本地与在线结果" }, Modifier.padding(vertical = 12.dp))
                             }
-                            if (discover) item {
+                            if (discover && tracks.isEmpty()) item {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Glyph(I.i_music_2, tint = colors.primary, size = 48)
+                                    Caption("开始听音乐", size = 22, color = colors.onSurface, bold = true)
+                                    Button(::importAudio) { Text("导入本地音乐") }
+                                    if (host.onlineAllowed) TextButton({ activity.login(false) }) { Text("登录网易云音乐") }
+                                }
+                            }
+                            if (discover && tracks.isNotEmpty()) item {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Caption("为你推荐", Modifier.weight(1f), 18, colors.onSurface, true)
                                     TextButton({ catalog.recommend() }, enabled = !catalog.busy && host.onlineAllowed) { Text("刷新推荐") }
@@ -252,7 +261,7 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
                                     SongLine(host, song, action = { if (batch.active) batch.toggle(song.id) else choose(song) },
                                         more = { more(song) }, checked = if (batch.active) song.id in batch.selected else null, compact = compact)
                                 }
-                                if (tracks.isEmpty() && !catalog.busy && !searching) item {
+                                if (tracks.isEmpty() && !catalog.busy && !searching && !discover) item {
                                     Text(when { detail.isEmpty() -> "点按爱心，收藏喜欢的歌曲"; detail.startsWith("mine:") -> "从歌曲菜单添加到这张歌单"; else -> "暂无歌曲" }, Modifier.padding(vertical = 24.dp), color = colors.onSurfaceVariant)
                                     if (detail == "local") Button(::importAudio) { Text("导入音乐") }
                                 }
@@ -267,7 +276,7 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
                     .background(if (orb) Color(0xc5201b39) else colors.surfaceContainer, CircleShape)
                     .border(1.dp, if (orb) Color.White.copy(.16f) else colors.outlineVariant.copy(.4f), CircleShape)
                     .padding(start = 8.dp, end = 12.dp)
-                Box(playerBar) { SongLine(host, db.song, true, { full = true }, { sheet = queue }) }
+                db.song?.let { song -> Box(playerBar) { SongLine(host, song, true, { full = true }, { sheet = queue }) } }
                 if (!wide) Navigation(tab, false, orb, ::change)
             }
         }
@@ -281,13 +290,14 @@ internal fun musicView(activity: Music, service: PlayerService) = reView(activit
     ModalBottomSheet(onDismissRequest = { sheet = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
         if (sheet == picker) Destinations(host, lists, adding, { creating = true }, ::added)
         else LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 22.dp)) {
-            item { Caption(if (sheet == "歌曲选项") selected.title else sheet, Modifier.padding(12.dp), 21, colors.onSurface, true) }
+            item { Caption(if (sheet == "歌曲选项") choice?.title.orEmpty() else sheet, Modifier.padding(12.dp), 21, colors.onSurface, true) }
             when (sheet) {
                 queue -> items(db.queue, key = { it }) { id ->
                     val song = db.songs.getValue(id)
                     SongLine(host, song, action = { host.choose(id); sheet = "" }, more = { more(song) })
                 }
                 else -> item {
+                    val selected = choice ?: return@item
                     Entry(I.i_music_2, if (selected.id in db.ids("likes")) "取消喜欢" else "喜欢", end = { Like(db, selected) }) { db.toggle("likes", selected.id) }
                     if (selected.id != db.current) Entry(I.i_music_2, "下一首播放") { host.queueNext(selected); sheet = "" }
                     if (selected.id in db.queue && selected.id != db.current) Entry(I.i_x, "从队列移除") { db.select(db.queue - selected.id, db.current); sheet = "" }

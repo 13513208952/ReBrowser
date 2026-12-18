@@ -62,7 +62,7 @@ internal class PlayerService : Service(), Player.Listener {
         scope.launch {
             try {
                 position = library.restore()
-                duration = library.song.duration
+                duration = library.song?.duration ?: 0
                 trace(Event.LIBRARY_READY)
                 Platform.music = control
                 readLyrics(false)
@@ -93,13 +93,14 @@ internal class PlayerService : Service(), Player.Listener {
         if (!enabled || !library.ready || id !in order) return
         resetTrack()
         library.select(order, id)
-        duration = library.song.duration
+        duration = library.songs.getValue(id).duration
         position = 0
         library.checkpoint(0)
         play()
     }
     fun play() {
         if (!enabled || !library.ready || requested) return
+        val song = library.song ?: return
         main.removeCallbacks(idle)
         requested = true
         if (session == null) {
@@ -114,7 +115,6 @@ internal class PlayerService : Service(), Player.Listener {
             existing.play()
             return
         }
-        val song = library.song
         trace(Event.PREPARE)
         loading = scope.launch {
             try {
@@ -184,10 +184,17 @@ internal class PlayerService : Service(), Player.Listener {
     }
     fun skip(direction: Int) {
         val list = library.queue
-        choose(list[Math.floorMod(list.indexOf(library.current) + direction, list.size)])
+        if (list.isNotEmpty()) choose(list[Math.floorMod(list.indexOf(library.current) + direction, list.size)])
     }
     fun queueNext(song: Song) {
         if (song.id == library.current) return
+        if (library.queue.isEmpty()) {
+            library.select(listOf(song.id), song.id)
+            duration = song.duration
+            library.checkpoint(0)
+            notice("已添加到播放队列")
+            return
+        }
         val order = (library.queue - song.id).toMutableList()
         order.add(order.indexOf(library.current) + 1, song.id)
         library.select(order, library.current)
@@ -200,13 +207,13 @@ internal class PlayerService : Service(), Player.Listener {
     }
     private fun updateLine() {
         if (lyricMode != 0) {
-            window.update(if (playing) verses.getOrNull(verses.at(position))?.text ?: library.song.title else "")
+            window.update(if (playing) verses.getOrNull(verses.at(position))?.text ?: library.song?.title.orEmpty() else "")
             lyricMode = window.mode
         }
     }
     fun readLyrics(remote: Boolean) {
         lyricsJob?.cancel()
-        val s = library.song
+        val s = library.song ?: return
         lyricsJob = scope.launch {
             try {
                 verses = files.lrc(s)
